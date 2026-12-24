@@ -1,5 +1,5 @@
 import {TF,CONFIG,sleep} from './config.js';
-import {symbols,candles,liveKline} from './binance.js';
+import {symbols,candles,liveWithFallback} from './binance.js';
 import {calculate,momentum,cross} from './indicators.js';
 import {record,history} from './history.js';
 import {settings,saveSettings,alertEvent} from './alerts.js';
@@ -49,11 +49,11 @@ async function detail(symbol,tf){
  if(stopLive){stopLive();stopLive=null;}if(chart){chart.destroy();chart=null;}selected=symbol;detailTF=tf;$('detailTitle').textContent=symbol+' · '+tf;$('detailTF').innerHTML=TF.map(t=>`<button data-tf="${t}" ${t===tf?'disabled':''}>${t}</button>`).join('');$('detailBody').textContent='Chargement des bougies…';$('liveStatus').textContent='Connexion au flux temps réel…';if(!$('detail').open)$('detail').showModal();
  try{
   const base=await candles(symbol,tf);if(selected!==symbol||detailTF!==tf)return;detailCandles=base;paintDetail(calculate(detailCandles));
-  stopLive=liveKline(symbol,tf,k=>{
+  stopLive=liveWithFallback(symbol,tf,k=>{
    if(selected!==symbol||detailTF!==tf)return;
    const last=detailCandles.at(-1);if(last&&last.t===k.t)detailCandles[detailCandles.length-1]=k;else if(!last||k.t>last.t)detailCandles.push(k);
    if(detailCandles.length>(CONFIG.candlesByTF[tf]||150))detailCandles=detailCandles.slice(-(CONFIG.candlesByTF[tf]||150));
-   paintDetail(calculate(detailCandles));$('liveStatus').textContent=k.closed?'Bougie clôturée · flux actif':'Prix en direct · bougie en formation';
+   paintDetail(calculate(detailCandles));
   },s=>$('liveStatus').textContent=s);
  }catch(e){$('detailBody').textContent='Erreur : '+e.message;$('liveStatus').textContent='Flux non démarré';}
 }

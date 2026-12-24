@@ -54,3 +54,19 @@ export function liveKline(symbol,tf,onCandle,onStatus=()=>{}){
   connect();
   return ()=>{closed=true;clearTimeout(timer);try{ws?.close();}catch{}};
 }
+// Secours REST si le WebSocket est bloqué ou silencieux.
+export function liveWithFallback(symbol,tf,onCandle,onStatus){
+ let stopped=false,lastMessage=0,polling=false,wsActive=false;
+ const stopWS=liveKline(symbol,tf,k=>{lastMessage=Date.now();wsActive=true;onCandle(k);},s=>{if(!stopped)onStatus(s);});
+ const poll=async()=>{
+  if(stopped||document.hidden||polling||Date.now()-lastMessage<12000)return;
+  polling=true;
+  try{
+   const r=await fetch(API+'/fapi/v1/klines?symbol='+encodeURIComponent(symbol)+'&interval='+tf+'&limit=2',{cache:'no-store'});
+   if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json(),k=data.at(-1);
+   if(!stopped&&k&&Date.now()-lastMessage>=12000){onCandle({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],end:+k[6],closed:false});onStatus('Prix actualisé · secours REST (5 s)');}
+  }catch(e){if(!stopped&&Date.now()-lastMessage>=12000)onStatus('Flux indisponible · '+e.message+' · nouvelle tentative');}finally{polling=false;}
+ };
+ const timer=setInterval(poll,5000);poll();
+ return ()=>{stopped=true;clearInterval(timer);stopWS();};
+}
