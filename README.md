@@ -1,2 +1,2 @@
-# Alpha Extension V4
-Scanner 5 minutes, extensions sur bougies clôturées, mèches incluses. Graphique agrandi, axes prix et date/heure locale, zoom et déplacement. Flux WebSocket avec secours REST toutes les 5 secondes si aucun message reçu depuis 12 secondes. Le secours n'est pas du tick par tick. Vérifier le statut de connexion ; les accès Binance peuvent être limités selon le réseau ou le navigateur. Installation : remplacer les fichiers à la racine du dépôt GitHub, puis publier. Recharger la page après déploiement.
+ALPHA EXTENSION V5
+Scanner 5 minutes, bougies clôturées, extensions par mèches. Onglet Volatilité : largeur ±3σ / VWAP × 100 ≥ 8 %, tri décroissant. Seuil modifiable dans config.js. Aucun appel supplémentaire pour cet onglet. Graphique et flux en direct conservés.

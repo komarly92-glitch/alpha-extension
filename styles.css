@@ -2,3 +2,5 @@
 #detail{width:min(98vw,1200px);max-width:none;padding:clamp(8px,2vw,24px)}
 #chart{width:100%;height:clamp(300px,55vh,620px);touch-action:none;border:1px solid #34455e}
 #liveStatus{font-size:.9rem;min-height:1.4em}
+
+.tabs{display:flex;gap:8px;margin:14px 0}.tabs button[aria-pressed="true"]{background:#285fc4;border-color:#6493ef}#volInfo{color:#a8b7ca}

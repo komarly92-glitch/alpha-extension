@@ -5,14 +5,15 @@ import {record,history} from './history.js';
 import {settings,saveSettings,alertEvent} from './alerts.js';
 import {drawChart} from './chart.js';
 const $=id=>document.getElementById(id);
+let mode='all';
 let rows=[],running=false,selected=null,detailTF='5m',chart=null,detailCandles=[],stopLive=null,scanTimer=null;
 const fmt=n=>Number.isFinite(n)?Number(n.toPrecision(7)).toString():'—';
 const date=t=>new Date(t).toLocaleString('fr-FR');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function render(){
  const tf=$('tf').value,lv=$('level').value,q=$('search').value.toUpperCase();
- const filtered=rows.filter(r=>r.tf===tf&&(!lv||(lv==='3'?Math.abs(r.z)>=3:Math.abs(r.z)<3))&&r.symbol.includes(q)).sort((a,b)=>Math.abs(b.z)-Math.abs(a.z));
- for(const [id,sign] of [['above',1],['below',-1]]){const list=filtered.filter(r=>Math.sign(r.z)===sign);$(id).innerHTML=list.length?list.map(r=>`<button class="coin" data-symbol="${r.symbol}"><b>${r.symbol}</b><strong>${r.z>0?'+':''}${r.z.toFixed(2)}σ</strong><small>${r.tf} · Bougie clôturée · ${Math.abs(r.z)>=3?'≥ 3σ':'2–3σ'}</small></button>`).join(''):'<p class="muted">Aucune extension détectée.</p>';}
+ const filtered=rows.filter(r=>(mode==='all'||r.width>=CONFIG.volatilityThreshold)&&r.tf===tf&&(!lv||(lv==='3'?Math.abs(r.z)>=3:Math.abs(r.z)<3))&&r.symbol.includes(q)).sort((a,b)=>mode==='vol'?(b.width-a.width||Math.abs(b.z)-Math.abs(a.z)):Math.abs(b.z)-Math.abs(a.z));
+ for(const [id,sign] of [['above',1],['below',-1]]){const list=filtered.filter(r=>Math.sign(r.z)===sign);$(id).innerHTML=list.length?list.map(r=>`<button class="coin" data-symbol="${r.symbol}"><b>${r.symbol}</b><strong>${r.z>0?'+':''}${r.z.toFixed(2)}σ</strong><small>${mode==='vol'?'Largeur ±3σ : '+r.width.toFixed(2)+' % · ':''}${r.tf} · Bougie clôturée · ${Math.abs(r.z)>=3?'≥ 3σ':'2–3σ'}</small></button>`).join(''):'<p class="muted">Aucune extension détectée.</p>';}
 }
 function upsertRow(e){const i=rows.findIndex(r=>r.id===e.id);if(i>=0)rows[i]=e;else rows.push(e);}
 async function scan(){
@@ -28,7 +29,7 @@ async function scan(){
      const hi=(c.h-c.vw)/c.sd,lo=(c.l-c.vw)/c.sd;
      for(const z of [hi>=2?hi:null,lo<=-2?lo:null]){
       if(z===null)continue;
-      const e={id:symbol+':'+tf+':'+c.t+':'+Math.sign(z),symbol,tf,z,price:c.c,status:'closed',t:c.t,seen:now,extreme:z>0?c.h:c.l};
+      const e={id:symbol+':'+tf+':'+c.t+':'+Math.sign(z),symbol,tf,z,price:c.c,status:'closed',width:c.vw>0?600*c.sd/c.vw:NaN,t:c.t,seen:now,extreme:z>0?c.h:c.l};
       fresh.push(e);record(e);alertEvent(e);
      }
     }
@@ -57,6 +58,8 @@ async function detail(symbol,tf){
   },s=>$('liveStatus').textContent=s);
  }catch(e){$('detailBody').textContent='Erreur : '+e.message;$('liveStatus').textContent='Flux non démarré';}
 }
+function setMode(m){mode=m;$('tabAll').setAttribute('aria-pressed',String(m==='all'));$('tabVol').setAttribute('aria-pressed',String(m==='vol'));$('volInfo').hidden=m!=='vol';render();}
+$('tabAll').onclick=()=>setMode('all');$('tabVol').onclick=()=>setMode('vol');
 $('scan').onclick=scan;$('tf').onchange=()=>{rows=[];render();scan();};
 for(const id of ['level','search'])$(id).addEventListener(id==='search'?'input':'change',render);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.close){$(b.dataset.close).close();if(b.dataset.close==='detail'&&stopLive){stopLive();stopLive=null;}}if(b.dataset.symbol)detail(b.dataset.symbol,b.dataset.tf||$('tf').value);else if(b.dataset.tf&&selected)detail(selected,b.dataset.tf);});
