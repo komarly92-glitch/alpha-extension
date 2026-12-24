@@ -1,2 +1,7 @@
-ALPHA EXTENSION V5
-Scanner 5 minutes, bougies clôturées, extensions par mèches. Onglet Volatilité : largeur ±3σ / VWAP × 100 ≥ 8 %, tri décroissant. Seuil modifiable dans config.js. Aucun appel supplémentaire pour cet onglet. Graphique et flux en direct conservés.
+# Alpha Extension V6
+
+Scan par défaut en 1 minute sur les contrats perpétuels USDT-M. Détection des mèches sur la dernière bougie clôturée, bandes VWAP de session UTC, onglet Volatilité (largeur ±3σ ≥ 8 %).
+
+Le premier scan charge la session UTC et un peu d'historique. Les suivants actualisent uniquement les bougies depuis la dernière reçue, tant que la page reste ouverte. Le cache de bougies est en mémoire : recharger la page relance le chargement initial. Les requêtes sont cadencées et leur poids limité ; les limites et délais Binance peuvent ralentir le scan. Le temps réel du graphique reste indépendant du scan.
+
+Déploiement : remplacer les fichiers à la racine du dépôt GitHub Pages, puis valider les modifications. Lecture seule, sans clé API ni ordre.

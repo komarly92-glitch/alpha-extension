@@ -1,12 +1,12 @@
 import {TF,CONFIG,sleep} from './config.js';
-import {symbols,candles,liveWithFallback} from './binance.js';
+import {symbols,candles,scanCandles,liveWithFallback} from './binance.js';
 import {calculate,momentum,cross} from './indicators.js';
 import {record,history} from './history.js';
 import {settings,saveSettings,alertEvent} from './alerts.js';
 import {drawChart} from './chart.js';
 const $=id=>document.getElementById(id);
 let mode='all';
-let rows=[],running=false,selected=null,detailTF='5m',chart=null,detailCandles=[],stopLive=null,scanTimer=null;
+let rows=[],running=false,selected=null,detailTF='1m',chart=null,detailCandles=[],stopLive=null,scanTimer=null;
 const fmt=n=>Number.isFinite(n)?Number(n.toPrecision(7)).toString():'—';
 const date=t=>new Date(t).toLocaleString('fr-FR');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,12 +18,12 @@ function render(){
 function upsertRow(e){const i=rows.findIndex(r=>r.id===e.id);if(i>=0)rows[i]=e;else rows.push(e);}
 async function scan(){
  if(running||document.hidden)return;running=true;$('scan').disabled=true;
- const tf='5m';let done=0,errors=0;const fresh=[];
+ const tf='1m';let done=0,errors=0;const fresh=[];
  try{
   const list=await symbols();$('progress').textContent=`Scan ${tf} : 0/${list.length} contrats · démarrage…`;
   let cursor=0;
   async function worker(){while(cursor<list.length){const symbol=list[cursor++];try{
-    const a=calculate(await candles(symbol,tf));
+    const a=calculate(await scanCandles(symbol,tf));
     const now=Date.now();const c=a.findLast(b=>b.end<now);
     if(c&&Number.isFinite(c.sd)&&c.sd>0){
      const hi=(c.h-c.vw)/c.sd,lo=(c.l-c.vw)/c.sd;
