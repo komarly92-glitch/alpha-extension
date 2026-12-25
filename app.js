@@ -10,15 +10,26 @@ let rows=[],running=false,selected=null,detailTF='1m',chart=null,detailCandles=[
 const fmt=n=>Number.isFinite(n)?Number(n.toPrecision(7)).toString():'—';
 const date=t=>new Date(t).toLocaleString('fr-FR');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let breakRows=[];
 function render(){
  const tf=$('tf').value,lv=$('level').value,q=$('search').value.toUpperCase();
+ const isBreak=mode==='break';
+ $('level').disabled=isBreak;
+ if(isBreak){
+  const list=breakRows.filter(r=>r.tf===tf&&r.symbol.includes(q)).sort((a,b)=>b.t-a.t||a.symbol.localeCompare(b.symbol));
+  for(const [id,dir] of [['above','bear'],['below','bull']]){
+   const items=list.filter(r=>r.dir===dir);
+   $(id).innerHTML=items.length?items.map(r=>`<button class="coin" data-symbol="${esc(r.symbol)}"><b>${esc(r.symbol)}</b><strong>${r.dir==='bear'?'↓ +1σ':'↑ −1σ'}</strong><small>${r.tf} · ${date(r.t)} · Clôture ${fmt(r.price)}</small></button>`).join(''):'<p class="muted">Aucune cassure confirmée.</p>';
+  }
+  return;
+ }
  const filtered=rows.filter(r=>(mode==='all'||r.width>=CONFIG.volatilityThreshold)&&r.tf===tf&&(!lv||(lv==='3'?Math.abs(r.z)>=3:Math.abs(r.z)<3))&&r.symbol.includes(q)).sort((a,b)=>mode==='vol'?(b.width-a.width||Math.abs(b.z)-Math.abs(a.z)):Math.abs(b.z)-Math.abs(a.z));
  for(const [id,sign] of [['above',1],['below',-1]]){const list=filtered.filter(r=>Math.sign(r.z)===sign);$(id).innerHTML=list.length?list.map(r=>`<button class="coin" data-symbol="${r.symbol}"><b>${r.symbol}</b><strong>${r.z>0?'+':''}${r.z.toFixed(2)}σ</strong><small>${mode==='vol'?'Largeur ±3σ : '+r.width.toFixed(2)+' % · ':''}${r.tf} · Bougie clôturée · ${Math.abs(r.z)>=3?'≥ 3σ':'2–3σ'}</small></button>`).join(''):'<p class="muted">Aucune extension détectée.</p>';}
 }
 function upsertRow(e){const i=rows.findIndex(r=>r.id===e.id);if(i>=0)rows[i]=e;else rows.push(e);}
 async function scan(){
  if(running||document.hidden)return;running=true;$('scan').disabled=true;
- const tf='1m';let done=0,errors=0;const fresh=[];
+ const tf='1m';let done=0,errors=0;const fresh=[],freshBreak=[];
  try{
   const list=await symbols();$('progress').textContent=`Scan ${tf} : 0/${list.length} contrats · démarrage…`;
   let cursor=0;
@@ -26,6 +37,13 @@ async function scan(){
     const a=calculate(await scanCandles(symbol,tf));
     const now=Date.now();const c=a.findLast(b=>b.end<now);
     if(c&&Number.isFinite(c.sd)&&c.sd>0){
+     const i=a.indexOf(c),p=a[i-1];
+     // Deux clôtures successives, chacune comparée à sa propre bande.
+     // Ne pas confondre le reset VWAP UTC avec une cassure.
+     if(p&&Math.floor(p.t/86400000)===Math.floor(c.t/86400000)&&Number.isFinite(p.z)&&Number.isFinite(c.z)){
+      const dir=p.z>1&&c.z<1?'bear':p.z< -1&&c.z> -1?'bull':null;
+      if(dir)freshBreak.push({symbol,tf,dir,t:c.t,price:c.c});
+     }
      const hi=(c.h-c.vw)/c.sd,lo=(c.l-c.vw)/c.sd;
      for(const z of [hi>=2?hi:null,lo<=-2?lo:null]){
       if(z===null)continue;
@@ -37,7 +55,7 @@ async function scan(){
    done++;if(done%5===0||done===list.length)$('progress').textContent=`Scan ${tf} : ${done}/${list.length} · extensions ${fresh.length} · erreurs ${errors}`;
   }}
   await Promise.all(Array.from({length:CONFIG.concurrency},worker));
-  rows=fresh;render();$('progress').textContent=`Scan ${tf} terminé : ${done}/${list.length} · ${fresh.length} extensions · erreurs ${errors} · ${date(Date.now())}`;
+  rows=fresh;breakRows=freshBreak;render();$('progress').textContent=`Scan ${tf} terminé : ${done}/${list.length} · ${fresh.length} extensions · ${freshBreak.length} cassures · erreurs ${errors} · ${date(Date.now())}`;
  }catch(e){$('progress').textContent='Erreur : '+e.message;}
  finally{running=false;$('scan').disabled=false;}
 }
@@ -58,8 +76,16 @@ async function detail(symbol,tf){
   },s=>$('liveStatus').textContent=s);
  }catch(e){$('detailBody').textContent='Erreur : '+e.message;$('liveStatus').textContent='Flux non démarré';}
 }
-function setMode(m){mode=m;$('tabAll').setAttribute('aria-pressed',String(m==='all'));$('tabVol').setAttribute('aria-pressed',String(m==='vol'));$('volInfo').hidden=m!=='vol';render();}
-$('tabAll').onclick=()=>setMode('all');$('tabVol').onclick=()=>setMode('vol');
+function setMode(m){
+ mode=m;
+ for(const [id,v] of [['tabAll','all'],['tabVol','vol'],['tabBreak','break']])$(id).setAttribute('aria-pressed',String(m===v));
+ $('volInfo').hidden=m!=='vol';$('breakInfo').hidden=m!=='break';
+ $('headingAbove').className=m==='break'?'down':'up';$('headingBelow').className=m==='break'?'up':'down';
+ $('headingAbove').textContent=m==='break'?'↓ Cassure baissière · +1σ':'↑ Mèche ou corps ≥ +2σ';
+ $('headingBelow').textContent=m==='break'?'↑ Cassure haussière · −1σ':'↓ Mèche ou corps ≤ −2σ';
+ render();
+}
+$('tabAll').onclick=()=>setMode('all');$('tabVol').onclick=()=>setMode('vol');$('tabBreak').onclick=()=>setMode('break');
 $('scan').onclick=scan;$('tf').onchange=()=>{rows=[];render();scan();};
 for(const id of ['level','search'])$(id).addEventListener(id==='search'?'input':'change',render);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.close){$(b.dataset.close).close();if(b.dataset.close==='detail'&&stopLive){stopLive();stopLive=null;}}if(b.dataset.symbol)detail(b.dataset.symbol,b.dataset.tf||$('tf').value);else if(b.dataset.tf&&selected)detail(selected,b.dataset.tf);});
